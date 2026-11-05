@@ -1,6 +1,6 @@
 use ckb_vm::cost_model::constant_cycles;
 use ckb_vm::error::OutOfBoundKind;
-use ckb_vm::machine::{VERSION0, VERSION1, VERSION2};
+use ckb_vm::machine::{VERSION0, VERSION1, VERSION2, ValidationMode};
 use ckb_vm::registers::{A0, A1, A2, A3, A4, A5, A7};
 use ckb_vm::{
     CoreMachine, DEFAULT_MEMORY_SIZE, Debugger, DefaultCoreMachine, DefaultMachineRunner, Error,
@@ -156,6 +156,23 @@ pub fn test_invalid_file_offset64() {
 }
 
 #[test]
+pub fn test_strict_rejects_overlapping_load_segments() {
+    let buffer = fs::read("tests/programs/audit_overlap_root")
+        .unwrap()
+        .into();
+    let core_machine =
+        DefaultCoreMachine::<u64, SparseMemory<u64>>::new(ISA_IMC, VERSION2, u64::MAX);
+    let mut machine = RustDefaultMachineBuilder::new(core_machine)
+        .validation_mode(ValidationMode::Strict)
+        .build();
+    assert_eq!(
+        machine.load_elf(&buffer, true),
+        Err(Error::ElfOverlappingLoadingActions)
+    );
+}
+
+#[test]
+#[cfg_attr(all(miri, feature = "miri-ci"), ignore)]
 pub fn test_op_rvc_srli_crash_32() {
     let buffer = fs::read("tests/programs/op_rvc_srli_crash_32")
         .unwrap()

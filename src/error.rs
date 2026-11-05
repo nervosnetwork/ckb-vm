@@ -16,6 +16,14 @@ pub enum Error {
     ElfSegmentWritableAndExecutable(u64),
     #[display("elf error: segment addr or size is wrong vaddr=0x{_0:x}")]
     ElfSegmentAddrOrSizeError(u64),
+    #[display("elf error: too many loading actions count={_0}")]
+    ElfTooManyLoadingActions(u64),
+    #[display("elf error: too many memory writes count={_0}")]
+    ElfTooManyMemoryWrites(u64),
+    #[display("elf error: too many program headers count={_0}")]
+    ElfTooManyProgramHeaders(u64),
+    #[display("elf error: overlapping loading actions")]
+    ElfOverlappingLoadingActions,
     // When users need to implement traits defined in CKB-VM, they can use
     // this error type to wrap their own errors.
     #[display("external error: {_0}")]
@@ -84,6 +92,12 @@ impl From<goblin_v040::error::Error> for Error {
 
 impl Error {
     pub fn is_raised_by_strict(&self) -> bool {
-        false
+        matches!(
+            self,
+            Error::ElfTooManyLoadingActions(_)
+                | Error::ElfTooManyMemoryWrites(_)
+                | Error::ElfTooManyProgramHeaders(_)
+                | Error::ElfOverlappingLoadingActions
+        )
     }
 }
