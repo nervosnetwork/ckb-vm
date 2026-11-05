@@ -1,5 +1,5 @@
 use ckb_vm::cost_model::constant_cycles;
-use ckb_vm::machine::VERSION0;
+use ckb_vm::machine::{VERSION0, VERSION2, ValidationMode};
 use ckb_vm::registers::{A0, A1, A2, A3, A4, A5, A7};
 use ckb_vm::{
     CoreMachine, Debugger, DefaultCoreMachine, DefaultMachineBuilder, Error, FlatMemory, ISA_IMC,
@@ -146,6 +146,22 @@ pub fn test_invalid_file_offset64() {
         RISCV_MAX_MEMORY,
     );
     assert_eq!(result.err(), Some(Error::ElfSegmentAddrOrSizeError));
+}
+
+#[test]
+pub fn test_strict_rejects_overlapping_load_segments() {
+    let buffer = fs::read("tests/programs/audit_overlap_root")
+        .unwrap()
+        .into();
+    let core_machine =
+        DefaultCoreMachine::<u64, SparseMemory<u64>>::new(ISA_IMC, VERSION2, u64::MAX);
+    let mut machine = DefaultMachineBuilder::new(core_machine)
+        .validation_mode(ValidationMode::Strict)
+        .build();
+    assert_eq!(
+        machine.load_elf(&buffer, true),
+        Err(Error::ElfOverlappingLoadingActions)
+    );
 }
 
 #[test]

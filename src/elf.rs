@@ -2,7 +2,9 @@
 // same internal structure.
 use crate::machine::VERSION1;
 use crate::memory::{FLAG_EXECUTABLE, FLAG_FREEZED, round_page_down, round_page_up};
-use crate::{Error, Register};
+use crate::{
+    BINARY_MAX_MEMORY_LOADING, BINARY_MAX_PH_COUNTS, BINARY_MAX_PT_LOAD_COUNTS, Error, Register,
+};
 use bytes::Bytes;
 use scroll::Pread;
 use std::ops::Range;
@@ -130,6 +132,7 @@ pub struct LoadingAction {
 pub struct ProgramMetadata {
     pub actions: Vec<LoadingAction>,
     pub entry: u64,
+    pub phnum: u64,
 }
 
 pub fn parse_elf<R: Register>(program: &Bytes, version: u32) -> Result<ProgramMetadata, Error> {
@@ -178,6 +181,7 @@ pub fn parse_elf<R: Register>(program: &Bytes, version: u32) -> Result<ProgramMe
     };
     let mut bytes: u64 = 0;
     let mut actions = vec![];
+    let phnum = program_headers.len() as u64;
     for program_header in program_headers {
         if program_header.p_type == PT_LOAD {
             let aligned_start = round_page_down(program_header.p_vaddr);
@@ -202,5 +206,50 @@ pub fn parse_elf<R: Register>(program: &Bytes, version: u32) -> Result<ProgramMe
             })?;
         }
     }
-    Ok(ProgramMetadata { actions, entry })
+    Ok(ProgramMetadata {
+        actions,
+        entry,
+        phnum,
+    })
+}
+
+pub fn metadata_strict_check(metadata: &ProgramMetadata) -> Result<(), Error> {
+    // Limit the number of program headers to bound parsing overhead.
+    if metadata.phnum > BINARY_MAX_PH_COUNTS as u64 {
+        return Err(Error::ElfTooManyProgramHeaders(metadata.phnum));
+    }
+    // Limit the number of PT_LOAD segments to bound loading overhead.
+    if metadata.actions.len() > BINARY_MAX_PT_LOAD_COUNTS {
+        return Err(Error::ElfTooManyLoadingActions(
+            metadata.actions.len() as u64
+        ));
+    }
+    // Limit total initialized memory, including page padding and zero-filled bytes.
+    let mem_sz = metadata
+        .actions
+        .iter()
+        .map(|e| e.size)
+        .fold(0, |acc: u64, x| acc.saturating_add(x));
+    if mem_sz > BINARY_MAX_MEMORY_LOADING {
+        return Err(Error::ElfTooManyMemoryWrites(mem_sz));
+    }
+    // Reject overlapping page-aligned load ranges to prevent stale Snapshot2 source mappings.
+    let mut ranges = Vec::with_capacity(metadata.actions.len());
+    for action in &metadata.actions {
+        if action.size == 0 {
+            continue;
+        }
+        let end = action
+            .addr
+            .checked_add(action.size)
+            .ok_or(Error::ElfSegmentAddrOrSizeError)?;
+        ranges.push((action.addr, end));
+    }
+    ranges.sort_unstable();
+    for pair in ranges.windows(2) {
+        if pair[1].0 < pair[0].1 {
+            return Err(Error::ElfOverlappingLoadingActions);
+        }
+    }
+    Ok(())
 }

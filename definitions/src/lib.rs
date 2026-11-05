@@ -17,6 +17,10 @@ pub const MEMORY_FRAMESIZE: usize = 1 << MEMORY_FRAME_SHIFTS;
 pub const MEMORY_FRAMES: usize = RISCV_MAX_MEMORY / MEMORY_FRAMESIZE;
 pub const MEMORY_FRAME_PAGE_SHIFTS: usize = MEMORY_FRAME_SHIFTS - RISCV_PAGE_SHIFTS;
 
+pub const BINARY_MAX_PH_COUNTS: usize = 32;
+pub const BINARY_MAX_PT_LOAD_COUNTS: usize = 16;
+pub const BINARY_MAX_MEMORY_LOADING: u64 = 32 << 20; // 32 MB
+
 pub const ISA_IMC: u8 = 0b0000_0000;
 pub const ISA_B: u8 = 0b0000_0001;
 pub const ISA_MOP: u8 = 0b0000_0010;
