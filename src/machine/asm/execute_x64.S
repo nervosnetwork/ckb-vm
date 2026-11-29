@@ -76,11 +76,8 @@
 #define MEMORY_SIZE %r13
 #define PAUSE %r14
 
-/*
- * INST_PC contains the current address of decoded Instruction in
- * Trace item, which is different from the RISC-V PC
- */
-#define INST_PC %r8
+/* Keep the guest PC here until the common exit; PREPCALL saves %r8. */
+#define GUEST_PC %r8
 #define INST_ARGS %r9
 
 /*
@@ -356,26 +353,17 @@
  * Useful tip: https://stackoverflow.com/a/66416462
  */
 #define LOAD_PC(reg1, reg1d, reg2, reg2d, temp_regd) \
-  movq PC_ADDRESS, reg1; \
+  movq GUEST_PC, reg1; \
   mov reg1d, reg2d; \
   movzbl CKB_VM_ASM_ASM_CORE_MACHINE_OFFSET_VERSION(MACHINE), temp_regd; \
   cmp $2, temp_regd; \
   cmovae reg1, reg2
 
-/*
- * Notice we could replace the last 3 instructions with the following:
- *
- * addq $8, INST_PC
- * jmp *-8(TEMP1)
- *
- * Even though this would save us one instruction to exectue, keeping the jump
- * target in TEMP1 actually aids branch predictor for better performance.
- */
+/* The handler and instruction arrays have the same stride. */
 #define NEXT_INST \
   movq (INST_ARGS), %rcx; \
-  movq (INST_PC), TEMP1; \
+  movq (CKB_VM_ASM_TRACE_OFFSET_THREAD-CKB_VM_ASM_TRACE_OFFSET_INSTRUCTIONS)(INST_ARGS), TEMP1; \
   addq $8, INST_ARGS; \
-  addq $8, INST_PC; \
   movzbl %ch, RDd_RS2sd; \
   sar $32, %rcx; \
   jmp *TEMP1
@@ -429,6 +417,7 @@ ckb_vm_x64_execute:
   push %r14
   mov ARG2, PAUSE
   mov ARG1, MACHINE
+  movq PC_ADDRESS, GUEST_PC
   movq CKB_VM_ASM_ASM_CORE_MACHINE_OFFSET_MEMORY_SIZE(MACHINE), MEMORY_SIZE
 .p2align 3
 .CKB_VM_ASM_LABEL_OP_CUSTOM_TRACE_END:
@@ -449,15 +438,14 @@ ckb_vm_x64_execute:
   cmp CKB_VM_ASM_ASM_CORE_MACHINE_OFFSET_MAX_CYCLES(MACHINE), %rax
   ja .exit_max_cycles_exceeded
   movq %rax, CKB_VM_ASM_ASM_CORE_MACHINE_OFFSET_CYCLES(MACHINE)
-  addq %rdx, PC_ADDRESS
+  addq %rdx, GUEST_PC
   /* Prefetch trace info for the consecutive block */
-  movq PC_ADDRESS, %rax
+  movq GUEST_PC, %rax
   shr $2, %eax
   andq $8191, %rax
   imul $CKB_VM_ASM_TRACE_STRUCT_SIZE, %eax
   prefetcht2 CKB_VM_ASM_ASM_CORE_MACHINE_OFFSET_TRACES(MACHINE, %rax)
   lea CKB_VM_ASM_TRACE_OFFSET_INSTRUCTIONS(TRACE), INST_ARGS
-  lea CKB_VM_ASM_TRACE_OFFSET_THREAD(TRACE), INST_PC
   NEXT_INST
 .p2align 3
 .prepare_trace:
@@ -481,9 +469,8 @@ ckb_vm_x64_execute:
   cmp CKB_VM_ASM_ASM_CORE_MACHINE_OFFSET_MAX_CYCLES(MACHINE), %rax
   ja .exit_max_cycles_exceeded
   movq %rax, CKB_VM_ASM_ASM_CORE_MACHINE_OFFSET_CYCLES(MACHINE)
-  addq %rdx, PC_ADDRESS
+  addq %rdx, GUEST_PC
   lea CKB_VM_ASM_TRACE_OFFSET_INSTRUCTIONS(TRACE), INST_ARGS
-  lea CKB_VM_ASM_TRACE_OFFSET_THREAD(TRACE), INST_PC
   NEXT_INST
 .p2align 3
 .CKB_VM_ASM_LABEL_OP_ADDI:
@@ -532,7 +519,7 @@ ckb_vm_x64_execute:
 .p2align 3
 .CKB_VM_ASM_LABEL_OP_AUIPC:
   DECODE_U
-  movq PC_ADDRESS, RS1
+  movq GUEST_PC, RS1
   subq $4, RS1
   addq IMMEDIATE, RS1
   WRITE_RD(RS1)
@@ -586,7 +573,7 @@ ckb_vm_x64_execute:
   jne .i_branch_success
   NEXT_INST
 .i_branch_success:
-  movq PC_ADDRESS, RS1
+  movq GUEST_PC, RS1
   /* Loading flag of current instruction */
   movq -8(INST_ARGS), TEMP3
   sar $24, TEMP3
@@ -594,7 +581,7 @@ ckb_vm_x64_execute:
   shl $1, TEMP3
   subq TEMP3, RS1
   addq IMMEDIATE, RS1
-  movq RS1, PC_ADDRESS
+  movq RS1, GUEST_PC
   jmp .prepare_trace
 .p2align 3
 .CKB_VM_ASM_LABEL_OP_DIV:
@@ -710,7 +697,7 @@ ckb_vm_x64_execute:
 .p2align 3
 .CKB_VM_ASM_LABEL_OP_JAL:
   DECODE_U
-  movq PC_ADDRESS, RS1
+  movq GUEST_PC, RS1
   WRITE_RD(RS1)
   /* Loading flag of current instruction */
   movq -8(INST_ARGS), TEMP3
@@ -719,28 +706,28 @@ ckb_vm_x64_execute:
   shl $1, TEMP3
   subq TEMP3, RS1
   addq IMMEDIATE, RS1
-  movq RS1, PC_ADDRESS
+  movq RS1, GUEST_PC
   jmp .prepare_trace
 .p2align 3
 .CKB_VM_ASM_LABEL_OP_JALR_VERSION0:
   DECODE_I
-  movq PC_ADDRESS, TEMP1
+  movq GUEST_PC, TEMP1
   WRITE_RD(TEMP1)
   movq REGISTER_ADDRESS(RS1), TEMP1
   addq IMMEDIATE, TEMP1
   andq $-2, TEMP1
-  movq TEMP1, PC_ADDRESS
+  movq TEMP1, GUEST_PC
   jmp .prepare_trace
 /* RS2r is used as a temporary register here */
 .p2align 3
 .CKB_VM_ASM_LABEL_OP_JALR_VERSION1:
   DECODE_I
   movq REGISTER_ADDRESS(RS1), RS2r
-  movq PC_ADDRESS, TEMP1
+  movq GUEST_PC, TEMP1
   WRITE_RD(TEMP1)
   addq IMMEDIATE, RS2r
   andq $-2, RS2r
-  movq RS2r, PC_ADDRESS
+  movq RS2r, GUEST_PC
   jmp .prepare_trace
 .p2align 3
 .CKB_VM_ASM_LABEL_OP_LB_VERSION0:
@@ -2119,15 +2106,15 @@ ckb_vm_x64_execute:
 .CKB_VM_ASM_LABEL_OP_FAR_JUMP_ABS:
   DECODE_U
   movq IMMEDIATE, RS2r
-  movq PC_ADDRESS, TEMP1
+  movq GUEST_PC, TEMP1
   movq TEMP1, RA_ADDRESS
   andq $-2, RS2r
-  movq RS2r, PC_ADDRESS
+  movq RS2r, GUEST_PC
   jmp .prepare_trace
 .p2align 3
 .CKB_VM_ASM_LABEL_OP_FAR_JUMP_REL:
   DECODE_U
-  movq PC_ADDRESS, RS2r
+  movq GUEST_PC, RS2r
   /* Loading flag of current instruction */
   movq -8(INST_ARGS), TEMP3
   sar $24, TEMP3
@@ -2135,10 +2122,10 @@ ckb_vm_x64_execute:
   shl $1, TEMP3
   subq TEMP3, RS2r
   addq IMMEDIATE, RS2r
-  movq PC_ADDRESS, TEMP1
+  movq GUEST_PC, TEMP1
   movq TEMP1, RA_ADDRESS
   andq $-2, RS2r
-  movq RS2r, PC_ADDRESS
+  movq RS2r, GUEST_PC
   jmp .prepare_trace
 .p2align 3
 .CKB_VM_ASM_LABEL_OP_WIDE_MUL:
@@ -2382,6 +2369,7 @@ ckb_vm_x64_execute:
   mov $CKB_VM_ASM_RET_DECODE_TRACE, ARG_RETd
   jmp .exit
 .exit:
+  movq GUEST_PC, PC_ADDRESS
   pop %r14
   pop %r13
   pop %r12
