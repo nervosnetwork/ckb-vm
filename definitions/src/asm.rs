@@ -30,8 +30,6 @@ pub const fn trace_offset(pc: u64) -> u32 {
 pub struct FixedTrace {
     pub address: u64,
     pub length: u32,
-    // The static branch target hint fits in the padding before cycles.
-    pub taken_offset: u32,
     pub cycles: u64,
     // We are using direct threaded code here:
     // https://en.wikipedia.org/wiki/Threaded_code
@@ -66,7 +64,6 @@ impl Default for FixedTrace {
         FixedTrace {
             address: 0,
             length: 0,
-            taken_offset: 0,
             cycles: 0,
             _threads: [0; 2 * (TRACE_ITEM_LENGTH + 1)],
         }

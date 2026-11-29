@@ -430,8 +430,16 @@ ckb_vm_asm_execute:
   mov ARG2, INVOKE_DATA
   mov ARG1, MACHINE
   movq CKB_VM_ASM_ASM_CORE_MACHINE_OFFSET_MEMORY_SIZE(MACHINE), MEMORY_SIZE
-  jmp .CKB_VM_ASM_LABEL_OP_CUSTOM_TRACE_END
-/* Linked ends carry a byte offset relative to this invocation's table. */
+.p2align 3
+.CKB_VM_ASM_LABEL_OP_CUSTOM_TRACE_END:
+  LOAD_PC(%rax, %eax, %rcx, %ecx, TEMP3d)
+  shr $2, %eax
+  andq CKB_VM_ASM_INVOKE_DATA_OFFSET_FIXED_TRACE_MASK(INVOKE_DATA), %rax
+  imul $CKB_VM_ASM_FIXED_TRACE_STRUCT_SIZE, %eax
+  movq CKB_VM_ASM_INVOKE_DATA_OFFSET_FIXED_TRACES(INVOKE_DATA), TRACE
+  addq %rax, TRACE
+  jmp .check_trace_address
+/* NEXT_INST passes the fall-through slot offset in the upper operand word. */
 .p2align 3
 #ifdef __APPLE__
 .globl _ckb_vm_x64_linked_trace_end
@@ -440,16 +448,17 @@ _ckb_vm_x64_linked_trace_end:
 .globl ckb_vm_x64_linked_trace_end
 ckb_vm_x64_linked_trace_end:
 #endif
-  movl %ecx, %edx
-.linked_slot:
-  /* Custom tables and single-step invocation use a different mask. */
+  /* Single-step and custom tables may have a different mask. */
   cmpq $CKB_VM_ASM_STANDARD_TRACE_MASK, CKB_VM_ASM_INVOKE_DATA_OFFSET_FIXED_TRACE_MASK(INVOKE_DATA)
   jne .CKB_VM_ASM_LABEL_OP_CUSTOM_TRACE_END
+  movl %ecx, %edx
   LOAD_PC(%rax, %eax, %rcx, %ecx, TEMP3d)
   movq CKB_VM_ASM_INVOKE_DATA_OFFSET_FIXED_TRACES(INVOKE_DATA), TRACE
   addq %rdx, TRACE
-  cmpq %rcx, CKB_VM_ASM_TRACE_OFFSET_ADDRESS(TRACE)
-  jne .CKB_VM_ASM_LABEL_OP_CUSTOM_TRACE_END
+.check_trace_address:
+  movq CKB_VM_ASM_TRACE_OFFSET_ADDRESS(TRACE), %rdx
+  cmp %rcx, %rdx
+  jne .exit_trace
 .trace_loaded:
   mov CKB_VM_ASM_TRACE_OFFSET_LENGTH(TRACE), %edx
   test %rdx, %rdx
@@ -484,21 +493,6 @@ ckb_vm_x64_linked_trace_end:
   test %rax, %rax
   jnz .exit_pause
   jmp .CKB_VM_ASM_LABEL_OP_CUSTOM_TRACE_END
-.p2align 3
-.linked_taken:
-  movq CKB_VM_ASM_INVOKE_DATA_OFFSET_PAUSE(INVOKE_DATA), %rax
-  movzbl 0(%rax), %eax
-  test %rax, %rax
-  jnz .exit_pause
-  movl CKB_VM_ASM_TRACE_OFFSET_TAKEN(TRACE), %edx
-  /* A public byte offset is only a hint. Validate it before indexing the table. */
-  movl PC_ADDRESS, %eax
-  shr $2, %eax
-  andl $CKB_VM_ASM_STANDARD_TRACE_MASK, %eax
-  imul $CKB_VM_ASM_FIXED_TRACE_STRUCT_SIZE, %eax
-  cmpl %eax, %edx
-  jne .CKB_VM_ASM_LABEL_OP_CUSTOM_TRACE_END
-  jmp .linked_slot
 .p2align 3
 .CKB_VM_ASM_LABEL_OP_ADDI:
   DECODE_I
@@ -609,7 +603,7 @@ ckb_vm_x64_linked_trace_end:
   subq TEMP3, RS1
   addq IMMEDIATE, RS1
   movq RS1, PC_ADDRESS
-  jmp .linked_taken
+  jmp .prepare_trace
 .p2align 3
 .CKB_VM_ASM_LABEL_OP_DIV:
   DECODE_R
@@ -734,7 +728,7 @@ ckb_vm_x64_linked_trace_end:
   subq TEMP3, RS1
   addq IMMEDIATE, RS1
   movq RS1, PC_ADDRESS
-  jmp .linked_taken
+  jmp .prepare_trace
 .p2align 3
 .CKB_VM_ASM_LABEL_OP_JALR_VERSION0:
   DECODE_I
@@ -1903,7 +1897,7 @@ ckb_vm_x64_linked_trace_end:
   movq TEMP1, RA_ADDRESS
   andq $-2, RS2r
   movq RS2r, PC_ADDRESS
-  jmp .linked_taken
+  jmp .prepare_trace
 .p2align 3
 .CKB_VM_ASM_LABEL_OP_FAR_JUMP_REL:
   DECODE_U
@@ -1919,7 +1913,7 @@ ckb_vm_x64_linked_trace_end:
   movq TEMP1, RA_ADDRESS
   andq $-2, RS2r
   movq RS2r, PC_ADDRESS
-  jmp .linked_taken
+  jmp .prepare_trace
 .p2align 3
 .CKB_VM_ASM_LABEL_OP_WIDE_MUL:
   DECODE_R4
@@ -2127,17 +2121,6 @@ ckb_vm_x64_linked_trace_end:
   WRITE_RD_V2(%rcx)
   WRITE_RS3(TEMP3)
   NEXT_INST_V2
-.p2align 3
-.CKB_VM_ASM_LABEL_OP_CUSTOM_TRACE_END:
-  LOAD_PC(%rax, %eax, %rcx, %ecx, TEMP3d)
-  shr $2, %eax
-  andq CKB_VM_ASM_INVOKE_DATA_OFFSET_FIXED_TRACE_MASK(INVOKE_DATA), %rax
-  imul $CKB_VM_ASM_FIXED_TRACE_STRUCT_SIZE, %eax
-  movq CKB_VM_ASM_INVOKE_DATA_OFFSET_FIXED_TRACES(INVOKE_DATA), TRACE
-  addq %rax, TRACE
-  cmpq %rcx, CKB_VM_ASM_TRACE_OFFSET_ADDRESS(TRACE)
-  jne .exit_trace
-  jmp .trace_loaded
 .p2align 3
 .exit_out_of_bound:
   mov TEMP3, CKB_VM_ASM_ASM_CORE_MACHINE_OFFSET_ERROR_ARG0(MACHINE)
