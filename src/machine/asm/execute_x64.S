@@ -442,11 +442,11 @@ ckb_vm_asm_execute:
 /* NEXT_INST passes the fall-through slot offset in the upper operand word. */
 .p2align 3
 #ifdef __APPLE__
-.globl _ckb_vm_x64_linked_trace_end
-_ckb_vm_x64_linked_trace_end:
+.globl _ckb_vm_asm_linked_trace_end
+_ckb_vm_asm_linked_trace_end:
 #else
-.globl ckb_vm_x64_linked_trace_end
-ckb_vm_x64_linked_trace_end:
+.globl ckb_vm_asm_linked_trace_end
+ckb_vm_asm_linked_trace_end:
 #endif
   /* Single-step and custom tables may have a different mask. */
   cmpq $CKB_VM_ASM_STANDARD_TRACE_MASK, CKB_VM_ASM_INVOKE_DATA_OFFSET_FIXED_TRACE_MASK(INVOKE_DATA)

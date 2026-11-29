@@ -17,7 +17,6 @@ use crate::{
     },
     memory::Memory,
 };
-#[cfg(target_arch = "x86_64")]
 use ckb_vm_definitions::asm::trace_offset;
 use std::alloc::{Layout, alloc, alloc_zeroed};
 use std::collections::HashMap;
@@ -41,23 +40,14 @@ pub fn label_from_fastpath_opcode(opcode: InstructionOpcode) -> u64 {
     }
 }
 
-#[cfg(target_arch = "x86_64")]
 fn trace_end(end: u64) -> (Instruction, u64) {
     unsafe extern "C" {
         // Address used by the threaded dispatcher; never called from Rust.
-        fn ckb_vm_x64_linked_trace_end();
+        fn ckb_vm_asm_linked_trace_end();
     }
     // NEXT_INST passes the upper word to the host-only trace end handler.
     let sentinel = blank_instruction(OP_CUSTOM_TRACE_END) | (u64::from(trace_offset(end)) << 32);
-    (sentinel, ckb_vm_x64_linked_trace_end as *const () as u64)
-}
-
-#[cfg(not(target_arch = "x86_64"))]
-fn trace_end(_end: u64) -> (Instruction, u64) {
-    (
-        blank_instruction(OP_CUSTOM_TRACE_END),
-        label_from_fastpath_opcode(OP_CUSTOM_TRACE_END),
-    )
+    (sentinel, ckb_vm_asm_linked_trace_end as *const () as u64)
 }
 
 pub fn decode_fixed_trace<D: InstDecoder, F: InstDecoder, R: AsmCoreMachineRevealer>(
