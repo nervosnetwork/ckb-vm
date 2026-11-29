@@ -33,8 +33,6 @@ pub const fn trace_offset(pc: u64) -> u32 {
 pub struct Trace {
     pub address: u64,
     pub length: u8,
-    // The static branch target hint fits in the padding before cycles.
-    pub taken_offset: u32,
     pub cycles: u64,
     pub instructions: [Instruction; TRACE_ITEM_LENGTH + 1],
     // We are using direct threaded code here:

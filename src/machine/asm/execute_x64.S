@@ -430,8 +430,15 @@ ckb_vm_x64_execute:
   mov ARG2, PAUSE
   mov ARG1, MACHINE
   movq CKB_VM_ASM_ASM_CORE_MACHINE_OFFSET_MEMORY_SIZE(MACHINE), MEMORY_SIZE
-  jmp .CKB_VM_ASM_LABEL_OP_CUSTOM_TRACE_END
-/* Linked ends carry a byte offset relative to this invocation's table. */
+.p2align 3
+.CKB_VM_ASM_LABEL_OP_CUSTOM_TRACE_END:
+  LOAD_PC(%rax, %eax, %rcx, %ecx, TEMP3d)
+  shr $2, %eax
+  andq $8191, %rax
+  imul $CKB_VM_ASM_TRACE_STRUCT_SIZE, %eax
+  lea CKB_VM_ASM_ASM_CORE_MACHINE_OFFSET_TRACES(MACHINE, %rax), TRACE
+  jmp .check_trace_address
+/* NEXT_INST passes the fall-through slot offset in the upper operand word. */
 .p2align 3
 #ifdef __APPLE__
 .globl _ckb_vm_x64_linked_trace_end
@@ -442,8 +449,8 @@ ckb_vm_x64_linked_trace_end:
 #endif
   movl %ecx, %edx
   LOAD_PC(%rax, %eax, %rcx, %ecx, TEMP3d)
-  lea CKB_VM_ASM_ASM_CORE_MACHINE_OFFSET_TRACES(MACHINE,%rdx), TRACE
-.check_fall_trace:
+  lea CKB_VM_ASM_ASM_CORE_MACHINE_OFFSET_TRACES(MACHINE, %rdx), TRACE
+.check_trace_address:
   movq CKB_VM_ASM_TRACE_OFFSET_ADDRESS(TRACE), %rdx
   cmp %rcx, %rdx
   jne .exit_trace
@@ -467,24 +474,18 @@ ckb_vm_x64_linked_trace_end:
   lea CKB_VM_ASM_TRACE_OFFSET_THREAD(TRACE), INST_PC
   NEXT_INST
 .p2align 3
-.linked_taken:
+.prepare_trace:
   movzbl 0(PAUSE), %eax
   test %rax, %rax
   jnz .exit_pause
-  movl CKB_VM_ASM_TRACE_OFFSET_TAKEN(TRACE), %edx
-  /* A public byte offset is only a hint. Validate it before indexing the table. */
-  movl PC_ADDRESS, %eax
-  shr $2, %eax
-  andl $8191, %eax
-  imul $CKB_VM_ASM_TRACE_STRUCT_SIZE, %eax
-  cmpl %eax, %edx
-  jne .lookup_taken
   LOAD_PC(%rax, %eax, %rcx, %ecx, TEMP3d)
-  lea CKB_VM_ASM_ASM_CORE_MACHINE_OFFSET_TRACES(MACHINE,%rdx), TRACE
-  /* A hand-built trace need not provide a hint. Fall back on a tag miss. */
-  cmpq %rcx, CKB_VM_ASM_TRACE_OFFSET_ADDRESS(TRACE)
-  jne .lookup_taken
-.load_taken:
+  shr $2, %eax
+  andq $8191, %rax
+  imul $CKB_VM_ASM_TRACE_STRUCT_SIZE, %eax
+  lea CKB_VM_ASM_ASM_CORE_MACHINE_OFFSET_TRACES(MACHINE, %rax), TRACE
+  movq CKB_VM_ASM_TRACE_OFFSET_ADDRESS(TRACE), %rdx
+  cmp %rcx, %rdx
+  jne .exit_trace
   movzbl CKB_VM_ASM_TRACE_OFFSET_LENGTH(TRACE), %edx
   test %rdx, %rdx
   je .exit_trace
@@ -608,7 +609,7 @@ ckb_vm_x64_linked_trace_end:
   subq TEMP3, RS1
   addq IMMEDIATE, RS1
   movq RS1, PC_ADDRESS
-  jmp .linked_taken
+  jmp .prepare_trace
 .p2align 3
 .CKB_VM_ASM_LABEL_OP_DIV:
   DECODE_R
@@ -733,7 +734,7 @@ ckb_vm_x64_linked_trace_end:
   subq TEMP3, RS1
   addq IMMEDIATE, RS1
   movq RS1, PC_ADDRESS
-  jmp .linked_taken
+  jmp .prepare_trace
 .p2align 3
 .CKB_VM_ASM_LABEL_OP_JALR_VERSION0:
   DECODE_I
@@ -2136,7 +2137,7 @@ ckb_vm_x64_linked_trace_end:
   movq TEMP1, RA_ADDRESS
   andq $-2, RS2r
   movq RS2r, PC_ADDRESS
-  jmp .linked_taken
+  jmp .prepare_trace
 .p2align 3
 .CKB_VM_ASM_LABEL_OP_FAR_JUMP_REL:
   DECODE_U
@@ -2152,7 +2153,7 @@ ckb_vm_x64_linked_trace_end:
   movq TEMP1, RA_ADDRESS
   andq $-2, RS2r
   movq RS2r, PC_ADDRESS
-  jmp .linked_taken
+  jmp .prepare_trace
 .p2align 3
 .CKB_VM_ASM_LABEL_OP_WIDE_MUL:
   DECODE_R4
@@ -2360,29 +2361,6 @@ ckb_vm_x64_linked_trace_end:
   WRITE_RD_V2(%rcx)
   WRITE_RS3(TEMP3)
   NEXT_INST_V2
-.p2align 3
-.CKB_VM_ASM_LABEL_OP_CUSTOM_TRACE_END:
-  LOAD_PC(%rax, %eax, %rcx, %ecx, TEMP3d)
-  shr $2, %eax
-  andq $8191, %rax
-  imul $CKB_VM_ASM_TRACE_STRUCT_SIZE, %eax
-  lea CKB_VM_ASM_ASM_CORE_MACHINE_OFFSET_TRACES(MACHINE, %rax), TRACE
-  jmp .check_fall_trace
-.p2align 3
-.prepare_trace:
-  movzbl 0(PAUSE), %eax
-  test %rax, %rax
-  jnz .exit_pause
-.lookup_taken:
-  LOAD_PC(%rax, %eax, %rcx, %ecx, TEMP3d)
-  shr $2, %eax
-  andq $8191, %rax
-  imul $CKB_VM_ASM_TRACE_STRUCT_SIZE, %eax
-  lea CKB_VM_ASM_ASM_CORE_MACHINE_OFFSET_TRACES(MACHINE, %rax), TRACE
-  movq CKB_VM_ASM_TRACE_OFFSET_ADDRESS(TRACE), %rdx
-  cmp %rcx, %rdx
-  jne .exit_trace
-  jmp .load_taken
 .p2align 3
 .exit_out_of_bound:
   mov $CKB_VM_ASM_RET_OUT_OF_BOUND, ARG_RETd

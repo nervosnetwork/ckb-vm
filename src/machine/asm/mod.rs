@@ -607,8 +607,7 @@ where
                             break;
                         }
                     }
-                    (trace.taken_offset, trace.instructions[i], trace.thread[i]) =
-                        trace_successors(current_pc, trace.instructions[i - 1]);
+                    (trace.instructions[i], trace.thread[i]) = trace_end(current_pc);
                     trace.address = pc;
                     trace.length = (current_pc - pc) as u8;
                     if trace.length == 0 {
@@ -640,35 +639,19 @@ where
 }
 
 #[cfg(target_arch = "x86_64")]
-fn trace_successors(end: u64, last: Instruction) -> (u32, Instruction, u64) {
-    use crate::instructions::{Stype, Utype};
-    use ckb_vm_definitions::instructions as op;
+fn trace_end(end: u64) -> (Instruction, u64) {
     unsafe extern "C" {
         // Address used by the threaded dispatcher; never called from Rust.
         fn ckb_vm_x64_linked_trace_end();
     }
-    let pc = end.wrapping_sub(u64::from(instruction_length(last)));
-    let target = match extract_opcode(last) {
-        op::OP_BEQ | op::OP_BNE | op::OP_BLT | op::OP_BGE | op::OP_BLTU | op::OP_BGEU => {
-            pc.wrapping_add_signed(Stype(last).immediate_s().into())
-        }
-        op::OP_JAL => pc.wrapping_add_signed(Utype(last).immediate_s().into()),
-        op::OP_FAR_JUMP_REL => pc.wrapping_add_signed(Utype(last).immediate_s().into()) & !1,
-        op::OP_FAR_JUMP_ABS => Utype(last).immediate_s() as u64 & !1,
-        _ => 0,
-    };
     // NEXT_INST passes the upper word to the host-only trace end handler.
     let sentinel = blank_instruction(OP_CUSTOM_TRACE_END) | (u64::from(trace_offset(end)) << 32);
-    (
-        trace_offset(target),
-        sentinel,
-        ckb_vm_x64_linked_trace_end as *const () as u64,
-    )
+    (sentinel, ckb_vm_x64_linked_trace_end as *const () as u64)
 }
 
 #[cfg(not(target_arch = "x86_64"))]
-fn trace_successors(_end: u64, _last: Instruction) -> (u32, Instruction, u64) {
-    (0, blank_instruction(OP_CUSTOM_TRACE_END), unsafe {
+fn trace_end(_end: u64) -> (Instruction, u64) {
+    (blank_instruction(OP_CUSTOM_TRACE_END), unsafe {
         u64::from(*(ckb_vm_asm_labels as *const u32).add(OP_CUSTOM_TRACE_END as usize))
             + ckb_vm_asm_labels as *const () as u64
     })
@@ -714,8 +697,7 @@ where
             u64::from(*(ckb_vm_asm_labels as *const u32).offset(opcode as isize))
                 + (ckb_vm_asm_labels as *const u32 as u64)
         };
-        (trace.taken_offset, trace.instructions[1], trace.thread[1]) =
-            trace_successors(pc.wrapping_add(u64::from(len)), instruction);
+        (trace.instructions[1], trace.thread[1]) = trace_end(pc.wrapping_add(u64::from(len)));
         trace.address = pc;
         trace.length = len;
         self.machine.inner_mut().as_mut().traces[slot] = trace;

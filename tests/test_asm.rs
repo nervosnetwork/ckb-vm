@@ -16,14 +16,14 @@ use std::thread;
 pub mod machine_build;
 
 #[test]
-fn test_trace_successors_with_colliding_targets() {
+fn test_trace_fallthrough_with_colliding_slot() {
     fn run(v: u32, limit: u64) -> Result<i8, Error> {
         let mut core = <Box<AsmCoreMachine> as SupportMachine>::new(ISA_IMC, v, limit);
-        let mut first = vec![0x13u32; 16]; // Fall through a full fixed trace.
-        first.extend([0x00150513, 0x7fd0706f, 0x73]); // addi a0,a0,1; j 0x9040; ecall
+        let mut first = vec![0x13u32; 15]; // nops
+        first.extend([0x00001463, 0x00150513, 0x73]); // bne zero,zero,+8; addi a0,a0,1; ecall
         let mut second = vec![0x13; 16];
-        second.extend([0x00250513, 0x00051463, 0x00100073, 0xffdf706f]); // addi a0,a0,2; bnez a0,+8; ebreak; j 0x1048
-        // 0x1040 and 0x9040 compete for the same fixed trace slot.
+        second.extend([0x00250513, 0xfbdf706f]); // addi a0,a0,2; j 0x1000
+        // Starting at 0x9040 leaves a stale trace in the slot for fall-through PC 0x1040.
         for (pc, code) in [(0x1000, first), (0x9000, second)] {
             let bytes = code
                 .into_iter()
@@ -38,7 +38,7 @@ fn test_trace_successors_with_colliding_targets() {
             )?;
         }
         core.set_register(A7, 93);
-        core.update_pc(0x1000);
+        core.update_pc(0x9040);
         core.commit_pc();
         let core = DefaultMachineBuilder::new(core)
             .instruction_cycle_func(Box::new(constant_cycles))
@@ -46,42 +46,14 @@ fn test_trace_successors_with_colliding_targets() {
         AsmMachine::new(core).run()
     }
     for v in [VERSION0, VERSION1, VERSION2] {
-        for limit in [21, 22, 23] {
-            let expected = if limit < 22 {
+        for limit in [19, 20, 21] {
+            let expected = if limit < 20 {
                 Err(Error::CyclesExceeded)
             } else {
                 Ok(3)
             };
             assert_eq!(run(v, limit), expected);
         }
-    }
-}
-
-#[cfg(target_arch = "x86_64")]
-#[test]
-fn test_taken_offset_is_only_a_hint() {
-    use ckb_vm::instructions::{Utype, set_instruction_length_4};
-    use ckb_vm::machine::asm::{ckb_vm_asm_labels, ckb_vm_x64_execute};
-    use ckb_vm_definitions::{asm::RET_DECODE_TRACE, instructions::OP_JAL};
-    let mut core = <Box<AsmCoreMachine> as SupportMachine>::new(ISA_IMC, VERSION2, 1);
-    let mut pause = 0;
-    let jal = set_instruction_length_4(Utype::new_s(OP_JAL, 0, 4).0);
-    for hint in [1, u32::MAX] {
-        core.update_pc(0);
-        core.commit_pc();
-        core.set_cycles(0);
-        let trace = &mut core.traces[0];
-        trace.taken_offset = hint;
-        trace.length = 4;
-        trace.cycles = 1;
-        trace.instructions[0] = jal;
-        let labels = ckb_vm_asm_labels as *const u32;
-        trace.thread[0] = labels as u64 + u64::from(unsafe { *labels.add(OP_JAL as usize) });
-        let result = unsafe { ckb_vm_x64_execute(&mut *core, &mut pause) };
-        // The real destination has no trace yet.
-        assert_eq!(result, RET_DECODE_TRACE);
-        assert_eq!(*core.pc(), 4);
-        assert_eq!(core.cycles(), 1);
     }
 }
 
