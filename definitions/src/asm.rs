@@ -23,11 +23,29 @@ pub fn calculate_slot(addr: u64) -> usize {
     (addr as usize >> 2) & (TRACE_SIZE - 1)
 }
 
+/// Byte offset into the standard fixed trace table; zero is a valid slot.
+#[derive(Clone, Copy, Debug, Default)]
+#[repr(transparent)]
+pub struct TraceOffset(u32);
+
+impl TraceOffset {
+    pub fn for_pc(pc: u64) -> Self {
+        const { assert!(TRACE_SIZE * size_of::<Trace>() <= i32::MAX as usize) };
+        Self((calculate_slot(pc) * size_of::<Trace>()) as u32)
+    }
+
+    pub fn bytes(self) -> u32 {
+        self.0
+    }
+}
+
 #[derive(Default)]
 #[repr(C)]
 pub struct Trace {
     pub address: u64,
     pub length: u8,
+    // The static branch target hint fits in the padding before cycles.
+    pub taken_offset: TraceOffset,
     pub cycles: u64,
     pub instructions: [Instruction; TRACE_ITEM_LENGTH + 1],
     // We are using direct threaded code here:
