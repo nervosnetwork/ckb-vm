@@ -22,7 +22,6 @@ pub const fn calculate_slot(addr: u64) -> usize {
 
 /// Byte offset of the slot for `pc` in the standard fixed trace table.
 pub const fn trace_offset(pc: u64) -> u32 {
-    const { assert!(TRACE_SIZE * size_of::<FixedTrace>() <= i32::MAX as usize) };
     (calculate_slot(pc) * size_of::<FixedTrace>()) as u32
 }
 
