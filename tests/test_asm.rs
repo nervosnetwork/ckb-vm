@@ -57,6 +57,34 @@ fn test_trace_successors_with_colliding_targets() {
     }
 }
 
+#[cfg(target_arch = "x86_64")]
+#[test]
+fn test_taken_offset_is_only_a_hint() {
+    use ckb_vm::instructions::{Utype, set_instruction_length_4};
+    use ckb_vm::machine::asm::{ckb_vm_asm_labels, ckb_vm_x64_execute};
+    use ckb_vm_definitions::{asm::RET_DECODE_TRACE, instructions::OP_JAL};
+    let mut core = <Box<AsmCoreMachine> as SupportMachine>::new(ISA_IMC, VERSION2, 1);
+    let mut pause = 0;
+    let jal = set_instruction_length_4(Utype::new_s(OP_JAL, 0, 4).0);
+    for hint in [1, u32::MAX] {
+        core.update_pc(0);
+        core.commit_pc();
+        core.set_cycles(0);
+        let trace = &mut core.traces[0];
+        trace.taken_offset = hint;
+        trace.length = 4;
+        trace.cycles = 1;
+        trace.instructions[0] = jal;
+        let labels = ckb_vm_asm_labels as *const u32;
+        trace.thread[0] = labels as u64 + u64::from(unsafe { *labels.add(OP_JAL as usize) });
+        let result = unsafe { ckb_vm_x64_execute(&mut *core, &mut pause) };
+        // The real destination has no trace yet.
+        assert_eq!(result, RET_DECODE_TRACE);
+        assert_eq!(*core.pc(), 4);
+        assert_eq!(core.cycles(), 1);
+    }
+}
+
 #[test]
 pub fn test_asm_simple64() {
     let buffer = fs::read("tests/programs/simple64").unwrap().into();

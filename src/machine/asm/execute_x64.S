@@ -472,6 +472,13 @@ ckb_vm_x64_linked_trace_end:
   test %rax, %rax
   jnz .exit_pause
   movl CKB_VM_ASM_TRACE_OFFSET_TAKEN(TRACE), %edx
+  /* A public byte offset is only a hint. Validate it before indexing the table. */
+  movl PC_ADDRESS, %eax
+  shr $2, %eax
+  andl $8191, %eax
+  imul $CKB_VM_ASM_TRACE_STRUCT_SIZE, %eax
+  cmpl %eax, %edx
+  jne .lookup_taken
   LOAD_PC(%rax, %eax, %rcx, %ecx, TEMP3d)
   lea CKB_VM_ASM_ASM_CORE_MACHINE_OFFSET_TRACES(MACHINE,%rdx), TRACE
   /* A hand-built trace need not provide a hint. Fall back on a tag miss. */
