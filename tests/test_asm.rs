@@ -15,6 +15,63 @@ use std::thread;
 pub mod machine_build;
 
 #[test]
+fn test_trace_successors_with_colliding_targets() {
+    use ckb_vm::decoder::DefaultDecoder;
+    use ckb_vm::machine::{
+        AbstractDefaultMachineBuilder,
+        asm::{
+            AbstractAsmMachine,
+            traces::{MemoizedDynamicTraceDecoder, SimpleFixedTraceDecoder, TraceDecoder},
+        },
+    };
+    fn run<D: TraceDecoder>(v: u32, limit: u64) -> Result<i8, Error> {
+        let mut core = <AsmCoreMachine as SupportMachine>::new(ISA_IMC, v, limit);
+        let mut first = vec![0x13u32; 16]; // Fall through a full fixed trace.
+        first.extend([0x00150513, 0x7fd0706f, 0x73]); // addi a0,a0,1; j 0x9040; ecall
+        let mut second = vec![0x13; 16];
+        second.extend([0x00250513, 0x00051463, 0x00100073, 0xffdf706f]); // addi a0,a0,2; bnez a0,+8; ebreak; j 0x1048
+        // 0x1040 and 0x9040 compete for the same fixed trace slot.
+        for (pc, code) in [(0x1000, first), (0x9000, second)] {
+            let bytes = code
+                .into_iter()
+                .flat_map(u32::to_le_bytes)
+                .collect::<Vec<_>>();
+            core.init_pages(
+                pc,
+                4096,
+                ckb_vm::memory::FLAG_EXECUTABLE,
+                Some(bytes.into()),
+                0,
+            )?;
+        }
+        core.set_register(A7, 93);
+        core.update_pc(0x1000);
+        core.commit_pc();
+        let core = AbstractDefaultMachineBuilder::<_, D>::new(core)
+            .instruction_cycle_func(Box::new(constant_cycles))
+            .build();
+        AbstractAsmMachine::new(core).run()
+    }
+    for v in [VERSION0, VERSION1, VERSION2] {
+        for limit in [21, 22, 23] {
+            let expected = if limit < 22 {
+                Err(Error::CyclesExceeded)
+            } else {
+                Ok(3)
+            };
+            assert_eq!(
+                run::<SimpleFixedTraceDecoder<DefaultDecoder>>(v, limit),
+                expected
+            );
+            assert_eq!(
+                run::<MemoizedDynamicTraceDecoder<DefaultDecoder>>(v, limit),
+                expected
+            );
+        }
+    }
+}
+
+#[test]
 pub fn test_asm_simple64() {
     let buffer = fs::read("tests/programs/simple64").unwrap().into();
     let asm_core = <AsmCoreMachine as SupportMachine>::new(ISA_IMC, VERSION0, u64::MAX);

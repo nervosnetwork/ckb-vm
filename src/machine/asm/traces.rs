@@ -17,6 +17,7 @@ use crate::{
     },
     memory::Memory,
 };
+use ckb_vm_definitions::asm::TraceOffset;
 use std::alloc::{Layout, alloc, alloc_zeroed};
 use std::collections::HashMap;
 
@@ -37,6 +38,42 @@ pub fn label_from_fastpath_opcode(opcode: InstructionOpcode) -> u64 {
         u64::from(*(ckb_vm_asm_labels as *const u32).offset(opcode as u8 as isize))
             + (ckb_vm_asm_execute as *const u32 as u64)
     }
+}
+
+#[cfg(target_arch = "x86_64")]
+fn trace_successors(end: u64, last: Instruction) -> (TraceOffset, Instruction, u64) {
+    use crate::instructions::{Stype, Utype};
+    use ckb_vm_definitions::instructions as op;
+    unsafe extern "C" {
+        fn ckb_vm_x64_linked_trace_end();
+    }
+    let pc = end.wrapping_sub(u64::from(instruction_length(last)));
+    let target = match extract_opcode(last) {
+        op::OP_BEQ | op::OP_BNE | op::OP_BLT | op::OP_BGE | op::OP_BLTU | op::OP_BGEU => {
+            pc.wrapping_add_signed(Stype(last).immediate_s().into())
+        }
+        op::OP_JAL => pc.wrapping_add_signed(Utype(last).immediate_s().into()),
+        op::OP_FAR_JUMP_REL => pc.wrapping_add_signed(Utype(last).immediate_s().into()) & !1,
+        op::OP_FAR_JUMP_ABS => Utype(last).immediate_s() as u64 & !1,
+        _ => 0,
+    };
+    // NEXT_INST passes the upper word to the host-only trace end handler.
+    let sentinel = blank_instruction(OP_CUSTOM_TRACE_END)
+        | (u64::from(TraceOffset::for_pc(end).bytes()) << 32);
+    (
+        TraceOffset::for_pc(target),
+        sentinel,
+        ckb_vm_x64_linked_trace_end as *const () as u64,
+    )
+}
+
+#[cfg(not(target_arch = "x86_64"))]
+fn trace_successors(_end: u64, _last: Instruction) -> (TraceOffset, Instruction, u64) {
+    (
+        TraceOffset::default(),
+        blank_instruction(OP_CUSTOM_TRACE_END),
+        label_from_fastpath_opcode(OP_CUSTOM_TRACE_END),
+    )
 }
 
 pub fn decode_fixed_trace<D: InstDecoder, F: InstDecoder, R: AsmCoreMachineRevealer>(
@@ -68,11 +105,13 @@ pub fn decode_fixed_trace<D: InstDecoder, F: InstDecoder, R: AsmCoreMachineRevea
             break;
         }
     }
-    trace.set_thread(
-        i,
-        blank_instruction(OP_CUSTOM_TRACE_END),
-        label_from_fastpath_opcode(OP_CUSTOM_TRACE_END),
-    );
+    let last = i
+        .checked_sub(1)
+        .and_then(|idx| trace.thread(idx))
+        .map_or(0, |(inst, _)| inst);
+    let (taken, end, label) = trace_successors(current_pc, last);
+    trace.taken_offset = taken;
+    trace.set_thread(i, end, label);
     i += 1;
     trace.address = pc;
     trace.length = (current_pc - pc) as u32;
@@ -219,6 +258,7 @@ impl<D: InstDecoder> InstDecoder for MemoizedFixedTraceDecoder<D> {
 pub struct DynamicTrace {
     address: u64,
     length: u32,
+    taken_offset: TraceOffset,
     cycles: u64,
 }
 
@@ -254,10 +294,9 @@ impl DynamicTraceBuilder {
     }
 
     pub fn build(mut self) -> Box<DynamicTrace> {
-        self.insts.push((
-            blank_instruction(OP_CUSTOM_TRACE_END),
-            label_from_fastpath_opcode(OP_CUSTOM_TRACE_END),
-        ));
+        let last = self.insts.last().map_or(0, |&(inst, _)| inst);
+        let (taken, end, label) = trace_successors(self.next_pc(), last);
+        self.insts.push((end, label));
         let fixed_size = std::mem::size_of::<DynamicTrace>();
         let total_size = fixed_size + self.insts.len() * 16;
         let p = unsafe {
@@ -272,6 +311,7 @@ impl DynamicTraceBuilder {
             }
         }
         let mut trace = unsafe { Box::from_raw(p as *mut DynamicTrace) };
+        trace.taken_offset = taken;
         trace.address = self.start_address;
         trace.length = self.length;
         trace.cycles = self.cycles;
@@ -405,6 +445,10 @@ mod tests {
         assert_eq!(
             (&f.length as *const _ as usize) - f_address,
             (&d.length as *const _ as usize) - d_address,
+        );
+        assert_eq!(
+            (&f.taken_offset as *const _ as usize) - f_address,
+            (&d.taken_offset as *const _ as usize) - d_address,
         );
         assert_eq!(
             (&f.cycles as *const _ as usize) - f_address,
