@@ -17,7 +17,8 @@ use crate::{
     },
     memory::Memory,
 };
-use ckb_vm_definitions::asm::TraceOffset;
+#[cfg(target_arch = "x86_64")]
+use ckb_vm_definitions::asm::trace_offset;
 use std::alloc::{Layout, alloc, alloc_zeroed};
 use std::collections::HashMap;
 
@@ -41,10 +42,11 @@ pub fn label_from_fastpath_opcode(opcode: InstructionOpcode) -> u64 {
 }
 
 #[cfg(target_arch = "x86_64")]
-fn trace_successors(end: u64, last: Instruction) -> (TraceOffset, Instruction, u64) {
+fn trace_successors(end: u64, last: Instruction) -> (u32, Instruction, u64) {
     use crate::instructions::{Stype, Utype};
     use ckb_vm_definitions::instructions as op;
     unsafe extern "C" {
+        // Address used by the threaded dispatcher; never called from Rust.
         fn ckb_vm_x64_linked_trace_end();
     }
     let pc = end.wrapping_sub(u64::from(instruction_length(last)));
@@ -58,19 +60,18 @@ fn trace_successors(end: u64, last: Instruction) -> (TraceOffset, Instruction, u
         _ => 0,
     };
     // NEXT_INST passes the upper word to the host-only trace end handler.
-    let sentinel = blank_instruction(OP_CUSTOM_TRACE_END)
-        | (u64::from(TraceOffset::for_pc(end).bytes()) << 32);
+    let sentinel = blank_instruction(OP_CUSTOM_TRACE_END) | (u64::from(trace_offset(end)) << 32);
     (
-        TraceOffset::for_pc(target),
+        trace_offset(target),
         sentinel,
         ckb_vm_x64_linked_trace_end as *const () as u64,
     )
 }
 
 #[cfg(not(target_arch = "x86_64"))]
-fn trace_successors(_end: u64, _last: Instruction) -> (TraceOffset, Instruction, u64) {
+fn trace_successors(_end: u64, _last: Instruction) -> (u32, Instruction, u64) {
     (
-        TraceOffset::default(),
+        0,
         blank_instruction(OP_CUSTOM_TRACE_END),
         label_from_fastpath_opcode(OP_CUSTOM_TRACE_END),
     )
@@ -258,7 +259,7 @@ impl<D: InstDecoder> InstDecoder for MemoizedFixedTraceDecoder<D> {
 pub struct DynamicTrace {
     address: u64,
     length: u32,
-    taken_offset: TraceOffset,
+    taken_offset: u32,
     cycles: u64,
 }
 

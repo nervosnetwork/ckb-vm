@@ -71,6 +71,39 @@ fn test_trace_successors_with_colliding_targets() {
     }
 }
 
+#[cfg(target_arch = "x86_64")]
+#[test]
+fn test_taken_offset_is_only_a_hint() {
+    use ckb_vm::instructions::{Utype, set_instruction_length_4};
+    use ckb_vm::machine::asm::{ckb_vm_asm_execute, traces::label_from_fastpath_opcode};
+    use ckb_vm_definitions::asm::{FixedTrace, InvokeData, TRACE_SIZE};
+    use ckb_vm_definitions::{asm::RET_DECODE_TRACE, instructions::OP_JAL};
+    let mut table = vec![FixedTrace::default(); TRACE_SIZE];
+    let mut core = <AsmCoreMachine as SupportMachine>::new(ISA_IMC, VERSION2, 1);
+    let mut pause = 0;
+    let jal = set_instruction_length_4(Utype::new_s(OP_JAL, 0, 4).0);
+    for hint in [1, u32::MAX] {
+        core.update_pc(0);
+        core.commit_pc();
+        core.set_cycles(0);
+        let trace = &mut table[0];
+        trace.taken_offset = hint;
+        trace.length = 4;
+        trace.cycles = 1;
+        trace.set_thread(0, jal, label_from_fastpath_opcode(OP_JAL));
+        let data = InvokeData {
+            pause: &mut pause,
+            fixed_traces: table.as_ptr(),
+            fixed_trace_mask: TRACE_SIZE as u64 - 1,
+        };
+        let result = unsafe { ckb_vm_asm_execute(&mut core, &data) };
+        // The real destination has no trace yet.
+        assert_eq!(result, RET_DECODE_TRACE);
+        assert_eq!(*core.pc(), 4);
+        assert_eq!(core.cycles(), 1);
+    }
+}
+
 #[test]
 pub fn test_asm_simple64() {
     let buffer = fs::read("tests/programs/simple64").unwrap().into();

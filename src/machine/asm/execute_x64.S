@@ -491,6 +491,13 @@ ckb_vm_x64_linked_trace_end:
   test %rax, %rax
   jnz .exit_pause
   movl CKB_VM_ASM_TRACE_OFFSET_TAKEN(TRACE), %edx
+  /* A public byte offset is only a hint. Validate it before indexing the table. */
+  movl PC_ADDRESS, %eax
+  shr $2, %eax
+  andl $CKB_VM_ASM_STANDARD_TRACE_MASK, %eax
+  imul $CKB_VM_ASM_FIXED_TRACE_STRUCT_SIZE, %eax
+  cmpl %eax, %edx
+  jne .CKB_VM_ASM_LABEL_OP_CUSTOM_TRACE_END
   jmp .linked_slot
 .p2align 3
 .CKB_VM_ASM_LABEL_OP_ADDI:

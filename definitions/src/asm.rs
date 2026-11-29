@@ -16,24 +16,14 @@ pub const RET_INVALID_PERMISSION: u8 = 8;
 pub const RET_PAUSE: u8 = 9;
 
 #[inline(always)]
-pub fn calculate_slot(addr: u64) -> usize {
+pub const fn calculate_slot(addr: u64) -> usize {
     (addr as usize >> 2) & (TRACE_SIZE - 1)
 }
 
-/// Byte offset into the standard fixed trace table; zero is a valid slot.
-#[derive(Clone, Copy, Debug, Default)]
-#[repr(transparent)]
-pub struct TraceOffset(u32);
-
-impl TraceOffset {
-    pub fn for_pc(pc: u64) -> Self {
-        const { assert!(TRACE_SIZE * size_of::<FixedTrace>() <= i32::MAX as usize) };
-        Self((calculate_slot(pc) * size_of::<FixedTrace>()) as u32)
-    }
-
-    pub fn bytes(self) -> u32 {
-        self.0
-    }
+/// Byte offset of the slot for `pc` in the standard fixed trace table.
+pub const fn trace_offset(pc: u64) -> u32 {
+    const { assert!(TRACE_SIZE * size_of::<FixedTrace>() <= i32::MAX as usize) };
+    (calculate_slot(pc) * size_of::<FixedTrace>()) as u32
 }
 
 #[repr(C)]
@@ -42,7 +32,7 @@ pub struct FixedTrace {
     pub address: u64,
     pub length: u32,
     // The static branch target hint fits in the padding before cycles.
-    pub taken_offset: TraceOffset,
+    pub taken_offset: u32,
     pub cycles: u64,
     // We are using direct threaded code here:
     // https://en.wikipedia.org/wiki/Threaded_code
@@ -77,7 +67,7 @@ impl Default for FixedTrace {
         FixedTrace {
             address: 0,
             length: 0,
-            taken_offset: TraceOffset::default(),
+            taken_offset: 0,
             cycles: 0,
             _threads: [0; 2 * (TRACE_ITEM_LENGTH + 1)],
         }
