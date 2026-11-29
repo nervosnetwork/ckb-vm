@@ -322,6 +322,17 @@ ckb_vm_x64_execute:
   and TEMP2, TEMP2, 8191
   mov TEMP1, CKB_VM_ASM_TRACE_STRUCT_SIZE
   mul TEMP2, TEMP2, TEMP1
+  b .trace_slot
+#ifdef __APPLE__
+.globl _ckb_vm_asm_linked_trace_end
+_ckb_vm_asm_linked_trace_end:
+#else
+.globl ckb_vm_asm_linked_trace_end
+ckb_vm_asm_linked_trace_end:
+#endif
+  LOAD_PC(TEMP2, TEMP2w, TEMP3, TEMP3w, TEMP4w)
+  uxtw TEMP2, TEMP1w
+.trace_slot:
   add TRACE, MACHINE, TEMP2
   ldr TEMP1, =CKB_VM_ASM_ASM_CORE_MACHINE_OFFSET_TRACES
   add TRACE, TRACE, TEMP1

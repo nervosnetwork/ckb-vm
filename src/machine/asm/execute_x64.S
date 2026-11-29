@@ -441,11 +441,11 @@ ckb_vm_x64_execute:
 /* NEXT_INST passes the fall-through slot offset in the upper operand word. */
 .p2align 3
 #ifdef __APPLE__
-.globl _ckb_vm_x64_linked_trace_end
-_ckb_vm_x64_linked_trace_end:
+.globl _ckb_vm_asm_linked_trace_end
+_ckb_vm_asm_linked_trace_end:
 #else
-.globl ckb_vm_x64_linked_trace_end
-ckb_vm_x64_linked_trace_end:
+.globl ckb_vm_asm_linked_trace_end
+ckb_vm_asm_linked_trace_end:
 #endif
   movl %ecx, %edx
   LOAD_PC(%rax, %eax, %rcx, %ecx, TEMP3d)

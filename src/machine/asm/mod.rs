@@ -2,7 +2,6 @@ use byteorder::{ByteOrder, LittleEndian};
 use bytes::Bytes;
 pub use ckb_vm_definitions::asm::AsmCoreMachine;
 
-#[cfg(target_arch = "x86_64")]
 use ckb_vm_definitions::asm::trace_offset;
 use ckb_vm_definitions::instructions::Instruction;
 use ckb_vm_definitions::{
@@ -638,23 +637,14 @@ where
     }
 }
 
-#[cfg(target_arch = "x86_64")]
 fn trace_end(end: u64) -> (Instruction, u64) {
     unsafe extern "C" {
         // Address used by the threaded dispatcher; never called from Rust.
-        fn ckb_vm_x64_linked_trace_end();
+        fn ckb_vm_asm_linked_trace_end();
     }
     // NEXT_INST passes the upper word to the host-only trace end handler.
     let sentinel = blank_instruction(OP_CUSTOM_TRACE_END) | (u64::from(trace_offset(end)) << 32);
-    (sentinel, ckb_vm_x64_linked_trace_end as *const () as u64)
-}
-
-#[cfg(not(target_arch = "x86_64"))]
-fn trace_end(_end: u64) -> (Instruction, u64) {
-    (blank_instruction(OP_CUSTOM_TRACE_END), unsafe {
-        u64::from(*(ckb_vm_asm_labels as *const u32).add(OP_CUSTOM_TRACE_END as usize))
-            + ckb_vm_asm_labels as *const () as u64
-    })
+    (sentinel, ckb_vm_asm_linked_trace_end as *const () as u64)
 }
 
 impl<R> AsmMachine<R>
