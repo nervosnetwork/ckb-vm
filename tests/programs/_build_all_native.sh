@@ -83,6 +83,7 @@ asm_link nop_loop
 gcc_compile pause_resume
 # TODO: pcnt
 asm_link read_at_boundary read_at_boundary64
+asm_link read_at_boundary_cache read_at_boundary_cache64
 asm_link read_memory
 gcc_compile reset_callee
 gcc_compile reset_caller

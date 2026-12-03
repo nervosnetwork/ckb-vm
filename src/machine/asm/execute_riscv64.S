@@ -23,7 +23,11 @@
   srli   tmp1, address_reg, CKB_VM_ASM_MEMORY_FRAME_SHIFTS; \
   ld     tmp2, CKB_VM_ASM_ASM_CORE_MACHINE_OFFSET_LAST_READ_FRAME(MACHINE); \
   bne    tmp1, tmp2, 1f; \
+.if version < 1; \
+  addi   tmp2, address_reg, length; \
+.else; \
   addi   tmp2, address_reg, (length) - 1; \
+.endif; \
   srli   tmp2, tmp2, CKB_VM_ASM_MEMORY_FRAME_SHIFTS; \
   beq    tmp1, tmp2, 3f; \
 1: \
