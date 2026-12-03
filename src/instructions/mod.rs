@@ -412,6 +412,7 @@ pub fn is_slowpath_instruction(i: Instruction) -> bool {
     (i as u8 as u16) < MINIMAL_OPCODE
 }
 
+#[inline]
 pub fn is_basic_block_end_instruction(i: Instruction) -> bool {
     let opcode = extract_opcode(i);
     (MINIMAL_BASIC_BLOCK_END_OPCODE..=MAXIMUM_BASIC_BLOCK_END_OPCODE).contains(&opcode)
