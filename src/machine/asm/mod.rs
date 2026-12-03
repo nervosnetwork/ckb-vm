@@ -1,6 +1,9 @@
 use byteorder::{ByteOrder, LittleEndian};
 use bytes::Bytes;
 pub use ckb_vm_definitions::asm::AsmCoreMachine;
+
+use ckb_vm_definitions::asm::trace_offset;
+use ckb_vm_definitions::instructions::Instruction;
 use ckb_vm_definitions::{
     ISA_MOP, MEMORY_FRAME_PAGE_SHIFTS, MEMORY_FRAMES, MEMORY_FRAMESIZE,
     RISCV_GENERAL_REGISTER_NUMBER, RISCV_MAX_MEMORY, RISCV_PAGE_SHIFTS,
@@ -603,12 +606,7 @@ where
                             break;
                         }
                     }
-                    trace.instructions[i] = blank_instruction(OP_CUSTOM_TRACE_END);
-                    trace.thread[i] = unsafe {
-                        u64::from(
-                            *(ckb_vm_asm_labels as *const u32).offset(OP_CUSTOM_TRACE_END as isize),
-                        ) + (ckb_vm_asm_labels as *const u32 as u64)
-                    };
+                    (trace.instructions[i], trace.thread[i]) = trace_end(current_pc);
                     trace.address = pc;
                     trace.length = (current_pc - pc) as u8;
                     if trace.length == 0 {
@@ -637,6 +635,16 @@ where
         }
         Ok(self.machine.exit_code())
     }
+}
+
+fn trace_end(end: u64) -> (Instruction, u64) {
+    unsafe extern "C" {
+        // Address used by the threaded dispatcher; never called from Rust.
+        fn ckb_vm_asm_linked_trace_end();
+    }
+    // NEXT_INST passes the upper word to the host-only trace end handler.
+    let sentinel = blank_instruction(OP_CUSTOM_TRACE_END) | (u64::from(trace_offset(end)) << 32);
+    (sentinel, ckb_vm_asm_linked_trace_end as *const () as u64)
 }
 
 impl<R> AsmMachine<R>
@@ -679,11 +687,7 @@ where
             u64::from(*(ckb_vm_asm_labels as *const u32).offset(opcode as isize))
                 + (ckb_vm_asm_labels as *const u32 as u64)
         };
-        trace.instructions[1] = blank_instruction(OP_CUSTOM_TRACE_END);
-        trace.thread[1] = unsafe {
-            u64::from(*(ckb_vm_asm_labels as *const u32).offset(OP_CUSTOM_TRACE_END as isize))
-                + (ckb_vm_asm_labels as *const u32 as u64)
-        };
+        (trace.instructions[1], trace.thread[1]) = trace_end(pc.wrapping_add(u64::from(len)));
         trace.address = pc;
         trace.length = len;
         self.machine.inner_mut().as_mut().traces[slot] = trace;

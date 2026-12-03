@@ -437,6 +437,20 @@ ckb_vm_x64_execute:
   andq $8191, %rax
   imul $CKB_VM_ASM_TRACE_STRUCT_SIZE, %eax
   lea CKB_VM_ASM_ASM_CORE_MACHINE_OFFSET_TRACES(MACHINE, %rax), TRACE
+  jmp .check_trace_address
+/* NEXT_INST passes the fall-through slot offset in the upper operand word. */
+.p2align 3
+#ifdef __APPLE__
+.globl _ckb_vm_asm_linked_trace_end
+_ckb_vm_asm_linked_trace_end:
+#else
+.globl ckb_vm_asm_linked_trace_end
+ckb_vm_asm_linked_trace_end:
+#endif
+  movl %ecx, %edx
+  LOAD_PC(%rax, %eax, %rcx, %ecx, TEMP3d)
+  lea CKB_VM_ASM_ASM_CORE_MACHINE_OFFSET_TRACES(MACHINE, %rdx), TRACE
+.check_trace_address:
   movq CKB_VM_ASM_TRACE_OFFSET_ADDRESS(TRACE), %rdx
   cmp %rcx, %rdx
   jne .exit_trace

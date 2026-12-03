@@ -19,8 +19,13 @@ pub const RET_SLOWPATH: u8 = 9;
 pub const RET_PAUSE: u8 = 10;
 
 #[inline(always)]
-pub fn calculate_slot(addr: u64) -> usize {
+pub const fn calculate_slot(addr: u64) -> usize {
     (addr as usize >> 2) & (TRACE_SIZE - 1)
+}
+
+/// Byte offset of the slot for `pc` in the standard fixed trace table.
+pub const fn trace_offset(pc: u64) -> u32 {
+    (calculate_slot(pc) * size_of::<Trace>()) as u32
 }
 
 #[derive(Default)]
