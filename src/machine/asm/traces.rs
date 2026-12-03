@@ -215,6 +215,8 @@ impl<D: InstDecoder> InstDecoder for MemoizedFixedTraceDecoder<D> {
 /// Using `Box<DynamicTrace>`, together with `DynamicTraceBuilder`, helps us to
 /// abstract this details away when we are constructing the types. The underlying
 /// assembly code cannot tell the difference between DynamicTrace and FixedTrace.
+///
+/// Note: This strategy is experimental and is not currently in use anywhere.
 #[repr(C)]
 pub struct DynamicTrace {
     address: u64,
