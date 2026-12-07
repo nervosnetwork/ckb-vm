@@ -84,6 +84,17 @@ pub fn test_rust_version0_read_at_boundary() {
 }
 
 #[test]
+pub fn test_rust_version0_read_at_boundary_after_cache() {
+    let mut machine = create_rust_machine("read_at_boundary_cache64".to_string(), VERSION0);
+    let result = machine.run();
+    assert!(result.is_err());
+    assert_eq!(
+        result.err(),
+        Some(Error::MemOutOfBound(0x400000, OutOfBoundKind::Memory))
+    );
+}
+
+#[test]
 pub fn test_rust_version0_write_at_boundary() {
     let mut machine = create_rust_machine("write_at_boundary64".to_string(), VERSION0);
     let result = machine.run();
@@ -126,6 +137,14 @@ pub fn test_rust_version1_jalr_bug_noc() {
 #[test]
 pub fn test_rust_version1_read_at_boundary() {
     let mut machine = create_rust_machine("read_at_boundary64".to_string(), VERSION1);
+    let result = machine.run();
+    assert!(result.is_ok());
+    assert_eq!(result.unwrap(), 0);
+}
+
+#[test]
+pub fn test_rust_version1_read_at_boundary_after_cache() {
+    let mut machine = create_rust_machine("read_at_boundary_cache64".to_string(), VERSION1);
     let result = machine.run();
     assert!(result.is_ok());
     assert_eq!(result.unwrap(), 0);
@@ -183,6 +202,17 @@ pub fn test_asm_version0_read_at_boundary() {
 }
 
 #[test]
+pub fn test_asm_version0_read_at_boundary_after_cache() {
+    let mut machine = create_asm_machine("read_at_boundary_cache64".to_string(), VERSION0);
+    let result = machine.run();
+    assert!(result.is_err());
+    assert_eq!(
+        result.err(),
+        Some(Error::MemOutOfBound(0x400000, OutOfBoundKind::Memory))
+    );
+}
+
+#[test]
 pub fn test_asm_version0_write_at_boundary() {
     let mut machine = create_asm_machine("write_at_boundary64".to_string(), VERSION0);
     let result = machine.run();
@@ -225,6 +255,14 @@ pub fn test_asm_version1_jalr_bug_noc() {
 #[test]
 pub fn test_asm_version1_read_at_boundary() {
     let mut machine = create_asm_machine("read_at_boundary64".to_string(), VERSION1);
+    let result = machine.run();
+    assert!(result.is_ok());
+    assert_eq!(result.unwrap(), 0);
+}
+
+#[test]
+pub fn test_asm_version1_read_at_boundary_after_cache() {
+    let mut machine = create_asm_machine("read_at_boundary_cache64".to_string(), VERSION1);
     let result = machine.run();
     assert!(result.is_ok());
     assert_eq!(result.unwrap(), 0);
