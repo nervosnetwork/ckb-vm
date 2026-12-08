@@ -16,6 +16,8 @@ pub enum Error {
     ElfSegmentWritableAndExecutable(u64),
     #[display("elf error: segment addr or size is wrong vaddr=0x{_0:x}")]
     ElfSegmentAddrOrSizeError(u64),
+    #[display("elf error: segment addr or size is wrong by strict check")]
+    ElfSegmentAddrOrSizeErrorByStrictCheck,
     #[display("elf error: too many loading actions count={_0}")]
     ElfTooManyLoadingActions(u64),
     #[display("elf error: too many memory writes count={_0}")]
@@ -94,7 +96,8 @@ impl Error {
     pub fn is_raised_by_strict(&self) -> bool {
         matches!(
             self,
-            Error::ElfTooManyLoadingActions(_)
+            Error::ElfSegmentAddrOrSizeErrorByStrictCheck
+                | Error::ElfTooManyLoadingActions(_)
                 | Error::ElfTooManyMemoryWrites(_)
                 | Error::ElfTooManyProgramHeaders(_)
                 | Error::ElfOverlappingLoadingActions
