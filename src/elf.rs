@@ -213,6 +213,11 @@ pub fn parse_elf<R: Register>(program: &Bytes, version: u32) -> Result<ProgramMe
     })
 }
 
+/// Validate ELF program metadata against strict loading constraints, including count limits and overlapping memory
+/// regions.
+///
+/// Returns an error if any check fails. Every returned error is classified as a strict-check error by
+/// [`Error::is_raised_by_strict`].
 pub fn metadata_strict_check(metadata: &ProgramMetadata) -> Result<(), Error> {
     // Limit the number of program headers to bound parsing overhead.
     if metadata.phnum > BINARY_MAX_PH_COUNTS as u64 {
@@ -242,7 +247,7 @@ pub fn metadata_strict_check(metadata: &ProgramMetadata) -> Result<(), Error> {
         let end = action
             .addr
             .checked_add(action.size)
-            .ok_or(Error::ElfSegmentAddrOrSizeError)?;
+            .ok_or(Error::ElfSegmentAddrOrSizeErrorByStrictCheck)?;
         ranges.push((action.addr, end));
     }
     ranges.sort_unstable();
