@@ -42,6 +42,7 @@ gcc_compile alloc_many
 # SKIP: andi
 gcc_compile argv_null_test
 gcc_compile big_binary
+asm_link branchless_ecall_loop
 asm_link -march=rv64imc cadd_hints
 asm_link ckbforks
 # TODO: clzw_bug
