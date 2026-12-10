@@ -31,6 +31,20 @@ Please note we have a code of conduct, please follow it in all your interactions
 
 See [Nervos Network RFCs Process](https://github.com/nervosnetwork/rfcs).
 
+### Note on Micro-optimizations
+
+We appreciate your enthusiasm for making this project faster! However, we generally do not accept pull requests focused solely on micro-optimizations (e.g., minor syntax tweaks, replacing readable constructs with clever one-liners, or small changes that claim marginal speedups without real-world impact).
+
+Our top priorities are code readability, maintainability, and clarity. Modern compilers and runtimes already optimize most low-level patterns automatically, and speculative tweaks often add complexity without measurable benefit.
+
+When performance PRs are welcome:
+
+- You have identified a genuine bottleneck using profiling or benchmarks on realistic workloads.
+- The change brings a significant, measurable improvement (e.g., algorithmic improvements, reducing I/O or memory allocations on a hot path).
+- Your PR includes reproducible benchmark results (before and after) demonstrating the impact.
+
+Otherwise, please keep the code simple and idiomatic. Thank you for understanding!
+
 ## Code of Conduct
 
 ### Our Pledge
