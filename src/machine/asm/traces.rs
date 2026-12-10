@@ -17,6 +17,7 @@ use crate::{
     },
     memory::Memory,
 };
+use ckb_vm_definitions::asm::trace_offset;
 use std::alloc::{Layout, alloc, alloc_zeroed};
 use std::collections::HashMap;
 
@@ -37,6 +38,16 @@ pub fn label_from_fastpath_opcode(opcode: InstructionOpcode) -> u64 {
         u64::from(*(ckb_vm_asm_labels as *const u32).offset(opcode as u8 as isize))
             + (ckb_vm_asm_execute as *const u32 as u64)
     }
+}
+
+fn trace_end(end: u64) -> (Instruction, u64) {
+    unsafe extern "C" {
+        // Address used by the threaded dispatcher; never called from Rust.
+        fn ckb_vm_asm_linked_trace_end();
+    }
+    // NEXT_INST passes the upper word to the host-only trace end handler.
+    let sentinel = blank_instruction(OP_CUSTOM_TRACE_END) | (u64::from(trace_offset(end)) << 32);
+    (sentinel, ckb_vm_asm_linked_trace_end as *const () as u64)
 }
 
 pub fn decode_fixed_trace<D: InstDecoder, F: InstDecoder, R: AsmCoreMachineRevealer>(
@@ -68,11 +79,8 @@ pub fn decode_fixed_trace<D: InstDecoder, F: InstDecoder, R: AsmCoreMachineRevea
             break;
         }
     }
-    trace.set_thread(
-        i,
-        blank_instruction(OP_CUSTOM_TRACE_END),
-        label_from_fastpath_opcode(OP_CUSTOM_TRACE_END),
-    );
+    let (end, label) = trace_end(current_pc);
+    trace.set_thread(i, end, label);
     i += 1;
     trace.address = pc;
     trace.length = (current_pc - pc) as u32;
@@ -256,10 +264,7 @@ impl DynamicTraceBuilder {
     }
 
     pub fn build(mut self) -> Box<DynamicTrace> {
-        self.insts.push((
-            blank_instruction(OP_CUSTOM_TRACE_END),
-            label_from_fastpath_opcode(OP_CUSTOM_TRACE_END),
-        ));
+        self.insts.push(trace_end(self.next_pc()));
         let fixed_size = std::mem::size_of::<DynamicTrace>();
         let total_size = fixed_size + self.insts.len() * 16;
         let p = unsafe {

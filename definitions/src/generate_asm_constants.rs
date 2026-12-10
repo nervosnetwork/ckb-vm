@@ -94,6 +94,10 @@ fn main() {
     );
 
     let t: FixedTrace = unsafe { zeroed() };
+    println!(
+        "#define CKB_VM_ASM_STANDARD_TRACE_MASK {}",
+        ckb_vm_definitions::asm::TRACE_SIZE - 1
+    );
     let t_address = &t as *const FixedTrace as usize;
     println!(
         "#define CKB_VM_ASM_TRACE_OFFSET_ADDRESS {}",
