@@ -417,6 +417,7 @@ impl<R: Register, M: Memory<REG = R>> SupportMachine for DefaultCoreMachine<R, M
     fn reset(&mut self, max_cycles: u64) {
         self.registers = Default::default();
         self.pc = Default::default();
+        self.next_pc = Default::default();
         self.memory = M::new_with_memory(self.memory().memory_size());
         self.cycles = 0;
         self.max_cycles = max_cycles;
