@@ -280,6 +280,15 @@ ckb_vm_asm_execute:
   and    t1, t1, t2
   li     t2, CKB_VM_ASM_FIXED_TRACE_STRUCT_SIZE
   mul    t1, t1, t2
+  j      .trace_slot
+.globl ckb_vm_asm_linked_trace_end
+ckb_vm_asm_linked_trace_end:
+  ld     t1, CKB_VM_ASM_INVOKE_DATA_OFFSET_FIXED_TRACE_MASK(INVOKE_DATA)
+  li     t2, CKB_VM_ASM_STANDARD_TRACE_MASK
+  bne    t1, t2, .CKB_VM_ASM_LABEL_OP_CUSTOM_TRACE_END
+  LOAD_PC(t0, t1, t2)
+  zext.w t1, INST_HI32
+.trace_slot:
   ld     TRACE, CKB_VM_ASM_INVOKE_DATA_OFFSET_FIXED_TRACES(INVOKE_DATA)
   add    TRACE, TRACE, t1
   ld     t2, CKB_VM_ASM_TRACE_OFFSET_ADDRESS(TRACE)

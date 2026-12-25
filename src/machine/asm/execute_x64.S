@@ -438,6 +438,24 @@ ckb_vm_asm_execute:
   imul $CKB_VM_ASM_FIXED_TRACE_STRUCT_SIZE, %eax
   movq CKB_VM_ASM_INVOKE_DATA_OFFSET_FIXED_TRACES(INVOKE_DATA), TRACE
   addq %rax, TRACE
+  jmp .check_trace_address
+/* NEXT_INST passes the fall-through slot offset in the upper operand word. */
+.p2align 3
+#ifdef __APPLE__
+.globl _ckb_vm_asm_linked_trace_end
+_ckb_vm_asm_linked_trace_end:
+#else
+.globl ckb_vm_asm_linked_trace_end
+ckb_vm_asm_linked_trace_end:
+#endif
+  /* Single-step and custom tables may have a different mask. */
+  cmpq $CKB_VM_ASM_STANDARD_TRACE_MASK, CKB_VM_ASM_INVOKE_DATA_OFFSET_FIXED_TRACE_MASK(INVOKE_DATA)
+  jne .CKB_VM_ASM_LABEL_OP_CUSTOM_TRACE_END
+  movl %ecx, %edx
+  LOAD_PC(%rax, %eax, %rcx, %ecx, TEMP3d)
+  movq CKB_VM_ASM_INVOKE_DATA_OFFSET_FIXED_TRACES(INVOKE_DATA), TRACE
+  addq %rdx, TRACE
+.check_trace_address:
   movq CKB_VM_ASM_TRACE_OFFSET_ADDRESS(TRACE), %rdx
   cmp %rcx, %rdx
   jne .exit_trace

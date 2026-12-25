@@ -319,6 +319,21 @@ ckb_vm_asm_execute:
   and TEMP2, TEMP2, TEMP1
   mov TEMP1, CKB_VM_ASM_FIXED_TRACE_STRUCT_SIZE
   mul TEMP2, TEMP2, TEMP1
+  b .trace_slot
+#ifdef __APPLE__
+.globl _ckb_vm_asm_linked_trace_end
+_ckb_vm_asm_linked_trace_end:
+#else
+.globl ckb_vm_asm_linked_trace_end
+ckb_vm_asm_linked_trace_end:
+#endif
+  ldr TEMP2, [INVOKE_DATA, CKB_VM_ASM_INVOKE_DATA_OFFSET_FIXED_TRACE_MASK]
+  mov TEMP3, CKB_VM_ASM_STANDARD_TRACE_MASK
+  cmp TEMP2, TEMP3
+  bne .CKB_VM_ASM_LABEL_OP_CUSTOM_TRACE_END
+  LOAD_PC(TEMP2, TEMP2w, TEMP3, TEMP3w, TEMP4w)
+  uxtw TEMP2, TEMP1w
+.trace_slot:
   ldr TRACE, [INVOKE_DATA, CKB_VM_ASM_INVOKE_DATA_OFFSET_FIXED_TRACES]
   add TRACE, TRACE, TEMP2
   ldr TEMP4, [TRACE, CKB_VM_ASM_TRACE_OFFSET_ADDRESS]
