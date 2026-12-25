@@ -104,5 +104,5 @@ jobs:
       - name: Run fuzz
         run: |
           sudo apt install device-tree-compiler
-          cargo install cargo-fuzz
+          cargo install cargo-fuzz --version 0.13.2 --locked
           cargo +nightly fuzz build
