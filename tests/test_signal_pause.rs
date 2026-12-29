@@ -94,3 +94,25 @@ pub fn test_int_pause() {
     jh.join().unwrap();
     assert_eq!(branch_pause_cnt.load(Ordering::SeqCst), 10);
 }
+
+#[cfg(has_asm)]
+#[test]
+pub fn test_asm_branchless_ecalls_observe_pre_run_interrupt() {
+    let mut machine = machine_build::asm(
+        "tests/programs/branchless_ecall_loop",
+        vec![],
+        VERSION2,
+        ISA_IMC | ISA_A | ISA_B,
+    );
+    machine.inner_mut().set_max_cycles(500_000);
+
+    let signal = machine.machine.pause();
+    signal.interrupt();
+
+    let result = machine.run();
+    assert_eq!(
+        result,
+        Err(Error::Pause),
+        "branchless ECALL trace must observe the pre-run pause signal"
+    );
+}

@@ -9,6 +9,7 @@ riscv64-unknown-elf-as -o amo_write_permission.o amo_write_permission.S && riscv
 # SKIP: andi
 riscv64-unknown-elf-gcc -o argv_null_test argv_null_test.c
 riscv64-unknown-elf-gcc -o big_binary big_binary.c
+riscv64-unknown-elf-as -o branchless_ecall_loop.o branchless_ecall_loop.S && riscv64-unknown-elf-ld -o branchless_ecall_loop branchless_ecall_loop.o && rm branchless_ecall_loop.o
 riscv64-unknown-elf-as -march=rv64imc -o cadd_hints.o cadd_hints.S && riscv64-unknown-elf-ld -o cadd_hints cadd_hints.o && rm cadd_hints.o
 riscv64-unknown-elf-as -o ckbforks.o ckbforks.S && riscv64-unknown-elf-ld -o ckbforks ckbforks.o && rm ckbforks.o
 # TODO: clzw_bug
