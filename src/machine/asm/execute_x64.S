@@ -328,6 +328,14 @@
   imul $CKB_VM_ASM_TRACE_STRUCT_SIZE, r; \
   lea CKB_VM_ASM_ASM_CORE_MACHINE_OFFSET_TRACES(MACHINE, r), r
 
+/* Fold the slot's right shift into the byte stride without changing the slot. */
+#if CKB_VM_ASM_TRACE_STRUCT_SIZE % 4 != 0
+#error "Trace stride must be a multiple of four"
+#endif
+#define TRACE_BYTE_OFFSET \
+  andl $(8191 << 2), %eax; \
+  imul $(CKB_VM_ASM_TRACE_STRUCT_SIZE / 4), %eax
+
 #define WRITE_RD_VALUE(v, temp_reg) \
   movq v, temp_reg; \
   movq temp_reg, REGISTER_ADDRESS(RD); \
@@ -433,9 +441,7 @@ ckb_vm_x64_execute:
 .p2align 3
 .CKB_VM_ASM_LABEL_OP_CUSTOM_TRACE_END:
   LOAD_PC(%rax, %eax, %rcx, %ecx, TEMP3d)
-  shr $2, %eax
-  andq $8191, %rax
-  imul $CKB_VM_ASM_TRACE_STRUCT_SIZE, %eax
+  TRACE_BYTE_OFFSET
   lea CKB_VM_ASM_ASM_CORE_MACHINE_OFFSET_TRACES(MACHINE, %rax), TRACE
   movq CKB_VM_ASM_TRACE_OFFSET_ADDRESS(TRACE), %rdx
   cmp %rcx, %rdx
@@ -452,9 +458,7 @@ ckb_vm_x64_execute:
   addq %rdx, PC_ADDRESS
   /* Prefetch trace info for the consecutive block */
   movq PC_ADDRESS, %rax
-  shr $2, %eax
-  andq $8191, %rax
-  imul $CKB_VM_ASM_TRACE_STRUCT_SIZE, %eax
+  TRACE_BYTE_OFFSET
   prefetcht2 CKB_VM_ASM_ASM_CORE_MACHINE_OFFSET_TRACES(MACHINE, %rax)
   lea CKB_VM_ASM_TRACE_OFFSET_INSTRUCTIONS(TRACE), INST_ARGS
   lea CKB_VM_ASM_TRACE_OFFSET_THREAD(TRACE), INST_PC
@@ -465,9 +469,7 @@ ckb_vm_x64_execute:
   test %rax, %rax
   jnz .exit_pause
   LOAD_PC(%rax, %eax, %rcx, %ecx, TEMP3d)
-  shr $2, %eax
-  andq $8191, %rax
-  imul $CKB_VM_ASM_TRACE_STRUCT_SIZE, %eax
+  TRACE_BYTE_OFFSET
   lea CKB_VM_ASM_ASM_CORE_MACHINE_OFFSET_TRACES(MACHINE, %rax), TRACE
   movq CKB_VM_ASM_TRACE_OFFSET_ADDRESS(TRACE), %rdx
   cmp %rcx, %rdx
