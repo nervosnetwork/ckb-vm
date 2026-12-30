@@ -148,7 +148,7 @@ impl Decoder {
                     let next_instruction = decoder.decode_raw(memory, pc + head_size as u64)?;
                     let next_opcode = extract_opcode(next_instruction);
                     if next_opcode != insts::OP_SLTU {
-                        return Ok(None);
+                        return Ok(Some(head_instruction));
                     }
                     let next_inst = Rtype(next_instruction);
                     let next_size = instruction_length(next_instruction);
@@ -233,7 +233,7 @@ impl Decoder {
                             let i1 = decoder.decode_raw(memory, pc + i0_size as u64)?;
                             let i1_opcode = extract_opcode(i1);
                             if i1_opcode != insts::OP_SLTU {
-                                return Ok(None);
+                                return Ok(Some(head_instruction));
                             }
                             (Rtype(i1), instruction_length(i1))
                         };
